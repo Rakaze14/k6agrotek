@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Agroteknologi IoT</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+  <h1>Monitoring & Control</h1>
+
+  <div class="dashboard">
+    <div class="panel-info">
+      <div class="data">
+        <p>🌡️ Suhu: <span id="temp">--</span> °C</p>
+        <p>💧 Kelembaban Udara: <span id="humi">--</span> %</p>
+      </div>
+
+      <div class="gauge-container">
+        <p>🌱 Kelembaban Tanah</p>
+        <div class="gauge" id="soilGauge">
+          <div class="gauge-body">
+            <span id="soil">--</span>%
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel-chart">
+      <canvas id="iotChart"></canvas>
+    </div>
+  </div>
+
+  <hr>
+
+  <h2>Mode</h2>
+  <button onclick="setMode('auto')">Auto</button>
+  <button onclick="setMode('manual')">Manual</button>
+  <p>Status Mode: <span id="mode">--</span></p>
+
+  <div id="manualControl" style="display:none;">
+    <h2>Manual Control</h2>
+    <button onclick="setFan(1)">Fan ON</button>
+    <button onclick="setFan(0)">Fan OFF</button>
+    <br><br>
+    <button onclick="setPump(1)">Pompa ON</button>
+    <button onclick="setPump(0)">Pompa OFF</button>
+  </div>
+
+  <script>
+    // Inisialisasi Chart.js
+    const ctx = document.getElementById('iotChart').getContext('2d');
+    const maxDataPoints = 10; // Batas data yang tampil di grafik
+
+    const iotChart = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels: [], // Tempat menyimpan waktu/timestamp
+        datasets: [
+          {
+            label: 'Suhu (°C)',
+            data: [],
+            borderColor: '#ff4d4d',
+            backgroundColor: 'rgba(255, 77, 77, 0.1)',
+            borderWidth: 2,
+            yAxisID: 'y-temp',
+            tension: 0.3
+          },
+          {
+            label: 'Kelembaban Udara (%)',
+            data: [],
+            borderColor: '#3399ff',
+            backgroundColor: 'rgba(51, 153, 255, 0.1)',
+            borderWidth: 2,
+            yAxisID: 'y-humi',
+            tension: 0.3
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: {
+          'y-temp': {
+            type: 'linear',
+            position: 'left',
+            title: { display: true, text: 'Suhu (°C)' },
+            suggestedMin: 20,
+            suggestedMax: 40
+          },
+          'y-humi': {
+            type: 'linear',
+            position: 'right',
+            title: { display: true, text: 'Kelembaban (%)' },
+            grid: { drawOnChartArea: false }, // Agar grid tidak tumpang tindih
+            suggestedMin: 0,
+            suggestedMax: 100
+          }
+        }
+      }
+    });
+
+    async function fetchData() {
+      try {
+        let res = await fetch('/data');
+        let json = await res.json();
+        
+        // 1. Update Teks & Gauge biasa
+        document.getElementById('temp').innerText = json.temperature;
+        document.getElementById('humi').innerText = json.humidity;
+        document.getElementById('soil').innerText = json.soil;
+        
+        let soilVal = json.soil;
+        let gaugeElement = document.getElementById('soilGauge');
+        gaugeElement.style.background = `conic-gradient(#228b22 ${soilVal}%, #ddd ${soilVal}% 100%)`;
+
+        document.getElementById('mode').innerText = json.mode.toUpperCase();
+        document.getElementById('manualControl').style.display = 
+          (json.mode === "manual") ? "block" : "none";
+
+        // 2. Update Data ke Grafik
+        let now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        
+        // Tambahkan data baru ke chart
+        iotChart.data.labels.push(now);
+        iotChart.data.datasets[0].data.push(json.temperature);
+        iotChart.data.datasets[1].data.push(json.humidity);
+
+        // Jika data melebihi batas, hapus data paling lama (biar grafik bergeser)
+        if (iotChart.data.labels.length > maxDataPoints) {
+          iotChart.data.labels.shift();
+          iotChart.data.datasets[0].data.shift();
+          iotChart.data.datasets[1].data.shift();
+        }
+
+        // Render ulang chart dengan data terbaru
+        iotChart.update();
+
+      } catch (err) {
+        console.error("Gagal mengambil data:", err);
+      }
+    }
+
+    function setMode(mode) { fetch('/control?mode=' + mode).then(fetchData); }
+    function setFan(val) { fetch('/control?fan=' + val).then(fetchData); }
+    function setPump(val) { fetch('/control?pump=' + val).then(fetchData); }
+
+    setInterval(fetchData, 2000); // Ambil data tiap 2 detik
+    fetchData();
+  </script>
+</body>
+</html>
